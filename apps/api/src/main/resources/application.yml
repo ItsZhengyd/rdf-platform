@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: rdf-platform-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rdf_platform}
+    username: ${DB_USER:rdf}
+    password: ${DB_PASSWORD:rdf-local}
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,modulith
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+rdf-platform:
+  workspace-id: ${WORKSPACE_ID:default}
+  worker-base-url: ${WORKER_BASE_URL:http://localhost:8090}
+  upload-directory: ${UPLOAD_DIRECTORY:./data/uploads}
+  dev-auth:
+    enabled: ${DEV_AUTH_ENABLED:true}
+    user-id: ${DEV_USER_ID:00000000-0000-0000-0000-000000000101}

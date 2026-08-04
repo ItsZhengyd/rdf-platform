@@ -1,0 +1,32 @@
+asyncapi: 3.0.0
+info:
+  title: RDF Platform Domain Events
+  version: 0.1.0
+  description: CloudEvents emitted from the transactional outbox.
+channels:
+  taskConfirmed:
+    address: rdf-platform.task-confirmed.v1
+    messages:
+      taskConfirmed:
+        $ref: '#/components/messages/TaskConfirmed'
+components:
+  messages:
+    TaskConfirmed:
+      name: TaskConfirmed
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, format: uri }
+          type: { const: "com.rdfplatform.work.task-confirmed.v1" }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [taskUri, candidateUri, workspaceId]
+            properties:
+              taskUri: { type: string }
+              candidateUri: { type: string }
+              workspaceId: { type: string }

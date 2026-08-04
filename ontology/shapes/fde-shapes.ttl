@@ -1,0 +1,17 @@
+@prefix fde: <https://rdf-platform.local/ontology/fde#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+fde:TaskCandidateShape a sh:NodeShape ;
+  sh:targetClass fde:TaskCandidate ;
+  sh:property [ sh:path fde:workspaceId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:derivedFrom ; sh:minCount 1 ] ;
+  sh:property [ sh:path fde:confidence ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:maxInclusive 1 ] .
+
+fde:TaskShape a sh:NodeShape ;
+  sh:targetClass fde:Task ;
+  sh:property [ sh:path fde:workspaceId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:confirmedFrom ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path fde:requiresCapability ; sh:minCount 1 ] .

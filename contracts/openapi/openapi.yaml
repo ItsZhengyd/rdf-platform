@@ -1,0 +1,383 @@
+openapi: 3.1.0
+info:
+  title: RDF Platform Core API
+  version: 0.1.0
+  description: Contract for the first FDE vertical slice.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/projects:
+    get:
+      operationId: listProjects
+      responses:
+        "200":
+          description: Projects in the current workspace
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+  /api/people:
+    get:
+      operationId: listPeople
+      responses:
+        "200":
+          description: Active and inactive people with confirmed capabilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Person" }
+  /api/artifacts:
+    post:
+      operationId: uploadArtifact
+      parameters:
+        - in: query
+          name: projectId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Stored artifact or existing artifact with the same SHA-256
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Artifact" }
+  /api/artifacts/{artifactId}/extract:
+    post:
+      operationId: extractArtifact
+      parameters:
+        - $ref: "#/components/parameters/ArtifactId"
+      responses:
+        "200":
+          description: Artifact after extraction and candidate generation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Artifact" }
+  /api/artifacts/{artifactId}/task-candidates:
+    get:
+      operationId: listTaskCandidates
+      parameters:
+        - $ref: "#/components/parameters/ArtifactId"
+      responses:
+        "200":
+          description: Candidate facts with evidence
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskCandidate" }
+  /api/task-candidates/{candidateId}:
+    patch:
+      operationId: updateTaskCandidate
+      parameters:
+        - $ref: "#/components/parameters/CandidateId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTaskCandidate" }
+      responses:
+        "200":
+          description: Optimistically updated candidate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskCandidate" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/task-candidates/{candidateId}/confirm:
+    post:
+      operationId: confirmTaskCandidate
+      parameters:
+        - $ref: "#/components/parameters/CandidateId"
+      responses:
+        "200":
+          description: Formal task created from the candidate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/task-candidates/{candidateId}/reject:
+    post:
+      operationId: rejectTaskCandidate
+      parameters:
+        - $ref: "#/components/parameters/CandidateId"
+      responses:
+        "204": { description: Candidate rejected }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/tasks:
+    get:
+      operationId: listTasks
+      parameters:
+        - in: query
+          name: projectId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Formal project tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Task" }
+  /api/tasks/{taskId}/assignee-suggestions:
+    get:
+      operationId: suggestAssignees
+      parameters:
+        - in: path
+          name: taskId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Ranked people with score explanations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AssigneeSuggestion" }
+  /api/schedule-plans/simulate:
+    post:
+      operationId: simulateSchedulePlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, startDate, horizonDays]
+              properties:
+                projectId: { type: string, format: uuid }
+                startDate: { type: string, format: date }
+                horizonDays: { type: integer, minimum: 1, maximum: 120 }
+      responses:
+        "200":
+          description: Immutable draft plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchedulePlan" }
+        "422":
+          description: Infeasible constraints
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/schedule-plans/{planId}/submit:
+    post:
+      operationId: submitSchedulePlan
+      parameters:
+        - $ref: "#/components/parameters/PlanId"
+      responses:
+        "200":
+          description: Submitted plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchedulePlan" }
+  /api/schedule-plans/{planId}/decisions:
+    post:
+      operationId: decideSchedulePlan
+      parameters:
+        - $ref: "#/components/parameters/PlanId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+                comment: { type: string }
+      responses:
+        "200":
+          description: Approved or rejected plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchedulePlan" }
+        "403":
+          description: Actor is not resolved by the responsibility policy
+  /api/schedule-plans/{planId}/apply:
+    post:
+      operationId: applySchedulePlan
+      parameters:
+        - $ref: "#/components/parameters/PlanId"
+      responses:
+        "200":
+          description: Active plan with formal time blocks
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchedulePlan" }
+  /api/me/time-blocks:
+    get:
+      operationId: listMyTimeBlocks
+      responses:
+        "200":
+          description: Active personal commitments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TimeBlock" }
+  /api/governance/graph:
+    get:
+      operationId: getGovernanceGraph
+      responses:
+        "200": { description: Semantic relationship projection }
+components:
+  parameters:
+    ArtifactId:
+      in: path
+      name: artifactId
+      required: true
+      schema: { type: string, format: uuid }
+    CandidateId:
+      in: path
+      name: candidateId
+      required: true
+      schema: { type: string, format: uuid }
+    PlanId:
+      in: path
+      name: planId
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Conflict:
+      description: Optimistic version or state transition conflict
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Project:
+      type: object
+      required: [id, uri, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        uri: { type: string }
+        name: { type: string }
+        description: { type: string }
+        deadline: { type: string, format: date }
+        status: { type: string }
+    Artifact:
+      type: object
+      required: [id, projectId, uri, filename, status]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        uri: { type: string }
+        filename: { type: string }
+        status: { enum: [STORED, EXTRACTING, REVIEW_READY, FAILED_INPUT] }
+        errorMessage: { type: string }
+    CapabilityRequirement:
+      type: object
+      required: [code, label, minLevel]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        minLevel: { type: integer, minimum: 1, maximum: 5 }
+    TaskCandidate:
+      type: object
+      required: [id, artifactId, uri, status, title, effortHours, confidence, evidenceLocator, evidenceExcerpt, modelId, promptVersion, requirements, version]
+      properties:
+        id: { type: string, format: uuid }
+        artifactId: { type: string, format: uuid }
+        uri: { type: string }
+        status: { enum: [DRAFT, NEEDS_REVIEW, CONFIRMED, REJECTED] }
+        title: { type: string }
+        description: { type: string }
+        deliverable: { type: string }
+        acceptanceCriteria: { type: string }
+        effortHours: { type: number, exclusiveMinimum: 0 }
+        priority: { enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        evidenceLocator: { type: string }
+        evidenceExcerpt: { type: string }
+        modelId: { type: string }
+        promptVersion: { type: string }
+        requirements:
+          type: array
+          items: { $ref: "#/components/schemas/CapabilityRequirement" }
+        version: { type: integer, minimum: 0 }
+    UpdateTaskCandidate:
+      type: object
+      required: [version]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        deliverable: { type: string }
+        acceptanceCriteria: { type: string }
+        effortHours: { type: number, exclusiveMinimum: 0 }
+        priority: { enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+        requirements:
+          type: array
+          items: { $ref: "#/components/schemas/CapabilityRequirement" }
+        version: { type: integer, minimum: 0 }
+    Task:
+      allOf:
+        - $ref: "#/components/schemas/TaskCandidate"
+        - type: object
+          properties:
+            projectId: { type: string, format: uuid }
+            candidateId: { type: string, format: uuid }
+    Person:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        uri: { type: string }
+        name: { type: string }
+        title: { type: string }
+        active: { type: boolean }
+        dailyCapacity: { type: number }
+        capabilities: { type: array, items: { type: object } }
+        roleBindings: { type: array, items: { type: object } }
+    AssigneeSuggestion:
+      type: object
+      properties:
+        personId: { type: string, format: uuid }
+        personName: { type: string }
+        jobTitle: { type: string }
+        score: { type: number }
+        capabilityMatch: { type: number }
+        availableCapacity: { type: number }
+        gaps: { type: array, items: { type: string } }
+        explanation: { type: object }
+    TimeBlock:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        personName: { type: string }
+        taskId: { type: string, format: uuid }
+        taskTitle: { type: string }
+        date: { type: string, format: date }
+        hours: { type: number }
+        status: { type: string }
+    SchedulePlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        uri: { type: string }
+        status: { enum: [DRAFT, SUBMITTED, APPROVED, REJECTED, ACTIVE] }
+        expectedFinish: { type: string, format: date }
+        objectiveScore: { type: number }
+        scoreBreakdown: { type: object }
+        explanation: { type: string }
+        submittedBy: { type: string, format: uuid }
+        approvedBy: { type: string, format: uuid }
+        blocks:
+          type: array
+          items: { $ref: "#/components/schemas/TimeBlock" }
+    Problem:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }

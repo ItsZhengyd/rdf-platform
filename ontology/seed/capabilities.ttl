@@ -1,0 +1,13 @@
+@prefix fde: <https://rdf-platform.local/ontology/fde#> .
+@prefix cap: <urn:rdf-platform:workspace:default:capability:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+cap:requirement-analysis a fde:Capability ; rdfs:label "需求分析"@zh .
+cap:solution-design a fde:Capability ; rdfs:label "方案设计"@zh .
+cap:task-decomposition a fde:Capability ; rdfs:label "任务拆解"@zh .
+cap:java a fde:Capability ; rdfs:label "Java"@zh .
+cap:react a fde:Capability ; rdfs:label "React"@zh .
+cap:testing a fde:Capability ; rdfs:label "测试"@zh .
+cap:deployment a fde:Capability ; rdfs:label "部署"@zh .
+cap:technical-writing a fde:Capability ; rdfs:label "技术写作"@zh .
+cap:customer-communication a fde:Capability ; rdfs:label "客户沟通"@zh .

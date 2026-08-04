@@ -1,0 +1,13 @@
+{
+  "@context": {
+    "fde": "https://rdf-platform.local/ontology/fde#",
+    "id": "@id",
+    "type": "@type",
+    "label": "fde:label",
+    "workspaceId": "fde:workspaceId",
+    "derivedFrom": { "@id": "fde:derivedFrom", "@type": "@id" },
+    "confirmedFrom": { "@id": "fde:confirmedFrom", "@type": "@id" },
+    "requiresCapability": { "@id": "fde:requiresCapability", "@type": "@id" },
+    "assignedTo": { "@id": "fde:assignedTo", "@type": "@id" }
+  }
+}

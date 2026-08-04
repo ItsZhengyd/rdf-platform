@@ -1,0 +1,44 @@
+@prefix fde: <https://rdf-platform.local/ontology/fde#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+fde:Ontology a owl:Ontology ;
+  rdfs:label "RDF Platform FDE ontology"@en .
+
+fde:Workspace a owl:Class .
+fde:Project a owl:Class .
+fde:Person a owl:Class .
+fde:Artifact a owl:Class .
+fde:SourceFragment a owl:Class .
+fde:TaskCandidate a owl:Class .
+fde:Task a owl:Class .
+fde:Capability a owl:Class .
+fde:CapabilityRequirement a owl:Class .
+fde:RoleBinding a owl:Class .
+fde:SchedulePlan a owl:Class .
+fde:TimeBlock a owl:Class .
+fde:Decision a owl:Class .
+fde:Evidence a owl:Class .
+
+fde:derivedFrom a owl:ObjectProperty ;
+  rdfs:domain fde:TaskCandidate ;
+  rdfs:range fde:SourceFragment .
+fde:confirmedFrom a owl:ObjectProperty ;
+  rdfs:domain fde:Task ;
+  rdfs:range fde:TaskCandidate .
+fde:requiresCapability a owl:ObjectProperty ;
+  rdfs:domain fde:Task ;
+  rdfs:range fde:CapabilityRequirement .
+fde:assignedTo a owl:ObjectProperty ;
+  rdfs:domain fde:Task ;
+  rdfs:range fde:Person .
+fde:containsTimeBlock a owl:ObjectProperty ;
+  rdfs:domain fde:SchedulePlan ;
+  rdfs:range fde:TimeBlock .
+
+fde:workspaceId a owl:DatatypeProperty ; rdfs:range xsd:string .
+fde:label a owl:DatatypeProperty ; rdfs:range xsd:string .
+fde:confidence a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+fde:validFrom a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+fde:validUntil a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
