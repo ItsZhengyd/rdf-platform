@@ -15,6 +15,10 @@ fde:TaskCandidate a owl:Class .
 fde:Task a owl:Class .
 fde:Capability a owl:Class .
 fde:CapabilityRequirement a owl:Class .
+fde:CapabilityClaim a owl:Class .
+fde:CapabilityTermProposal a owl:Class .
+fde:ProjectMembership a owl:Class .
+fde:ProfileChangeRequest a owl:Class .
 fde:RoleBinding a owl:Class .
 fde:SchedulePlan a owl:Class .
 fde:TimeBlock a owl:Class .
@@ -36,9 +40,21 @@ fde:assignedTo a owl:ObjectProperty ;
 fde:containsTimeBlock a owl:ObjectProperty ;
   rdfs:domain fde:SchedulePlan ;
   rdfs:range fde:TimeBlock .
+fde:belongsToProject a owl:ObjectProperty ; rdfs:range fde:Project .
+fde:hasMember a owl:ObjectProperty ; rdfs:domain fde:Project ; rdfs:range fde:Person .
+fde:assertsCapability a owl:ObjectProperty ; rdfs:domain fde:CapabilityClaim ; rdfs:range fde:Capability .
+fde:claimedBy a owl:ObjectProperty ; rdfs:domain fde:CapabilityClaim ; rdfs:range fde:Person .
+fde:hasCapabilityClaim a owl:ObjectProperty ; rdfs:domain fde:Person ; rdfs:range fde:CapabilityClaim .
+fde:proposedCapability a owl:ObjectProperty ; rdfs:domain fde:CapabilityTermProposal ; rdfs:range fde:Capability .
 
 fde:workspaceId a owl:DatatypeProperty ; rdfs:range xsd:string .
 fde:label a owl:DatatypeProperty ; rdfs:range xsd:string .
 fde:confidence a owl:DatatypeProperty ; rdfs:range xsd:decimal .
 fde:validFrom a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
 fde:validUntil a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+fde:status a owl:DatatypeProperty ; rdfs:range xsd:string .
+fde:code a owl:DatatypeProperty ; rdfs:range xsd:string .
+fde:level a owl:DatatypeProperty ; rdfs:range xsd:integer .
+fde:revision a owl:DatatypeProperty ; rdfs:range xsd:integer .
+fde:role a owl:DatatypeProperty ; rdfs:range xsd:string .
+fde:dailyCapacity a owl:DatatypeProperty ; rdfs:range xsd:decimal .

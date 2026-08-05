@@ -2,6 +2,8 @@ package com.rdfplatform.planning;
 
 import com.rdfplatform.capability.CapabilityModels;
 import com.rdfplatform.capability.PeopleRepository;
+import com.rdfplatform.project.ProjectAccessService;
+import com.rdfplatform.semantic.OutboxService;
 import com.rdfplatform.shared.AuditLog;
 import com.rdfplatform.shared.PlatformException;
 import com.rdfplatform.shared.WorkerClient;
@@ -26,6 +28,8 @@ public class PlanningService {
     private final PlanRepository plans;
     private final AuditLog audit;
     private final JdbcClient jdbc;
+    private final OutboxService outbox;
+    private final ProjectAccessService projectAccess;
 
     public PlanningService(
             TaskRepository tasks,
@@ -33,7 +37,9 @@ public class PlanningService {
             WorkerClient worker,
             PlanRepository plans,
             AuditLog audit,
-            JdbcClient jdbc
+            JdbcClient jdbc,
+            OutboxService outbox,
+            ProjectAccessService projectAccess
     ) {
         this.tasks = tasks;
         this.people = people;
@@ -41,10 +47,19 @@ public class PlanningService {
         this.plans = plans;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.outbox = outbox;
+        this.projectAccess = projectAccess;
+    }
+
+    public SchedulePlan get(UUID id, UUID actorId) {
+        SchedulePlan plan = plans.find(id);
+        projectAccess.requireReadable(plan.projectId(), actorId);
+        return plan;
     }
 
     @Transactional
     public SchedulePlan simulate(UUID projectId, LocalDate startDate, int horizonDays, UUID actorId) {
+        projectAccess.requireReadable(projectId, actorId);
         var projectTasks = tasks.findByProject(projectId);
         if (projectTasks.isEmpty()) {
             throw new PlatformException(422, "NO_CONFIRMED_TASKS", "请先确认至少一个候选任务");
@@ -99,20 +114,24 @@ public class PlanningService {
                 actorId,
                 Map.of("taskCount", projectTasks.size(), "blockCount", response.blocks().size())
         );
+        project(plan, "SCHEDULE_PLAN_SIMULATED");
         return plan;
     }
 
     @Transactional
     public SchedulePlan submit(UUID id, UUID actorId) {
         SchedulePlan plan = plans.find(id);
+        projectAccess.requireReadable(plan.projectId(), actorId);
         plans.submit(id, actorId);
         audit.append(plan.uri(), "SCHEDULE_PLAN_SUBMITTED", actorId, Map.of());
+        project(plan, "SCHEDULE_PLAN_SUBMITTED");
         return plans.find(id);
     }
 
     @Transactional
     public SchedulePlan decide(UUID id, UUID actorId, boolean approved, String comment) {
         SchedulePlan plan = plans.find(id);
+        projectAccess.requireReadable(plan.projectId(), actorId);
         if (!hasApprovalResponsibility(actorId, plan.projectId())) {
             throw new PlatformException(
                     403,
@@ -131,21 +150,27 @@ public class PlanningService {
                 actorId,
                 Map.of("comment", comment == null ? "" : comment)
         );
+        project(plan, approved ? "SCHEDULE_PLAN_APPROVED" : "SCHEDULE_PLAN_REJECTED");
         return plans.find(id);
     }
 
     @Transactional
     public SchedulePlan apply(UUID id, UUID actorId) {
         SchedulePlan plan = plans.find(id);
+        projectAccess.requireReadable(plan.projectId(), actorId);
         if (!actorId.equals(plan.approvedBy())) {
             throw new PlatformException(403, "APPROVER_REQUIRED", "只有本次计划审批人可以应用计划");
         }
         plans.apply(id);
         audit.append(plan.uri(), "SCHEDULE_PLAN_APPLIED", actorId, Map.of());
+        project(plan, "SCHEDULE_PLAN_APPLIED");
         return plans.find(id);
     }
 
-    public List<TimeBlock> myWork(UUID personId) {
+    public List<TimeBlock> myWork(UUID personId, UUID actorId) {
+        if (!personId.equals(actorId)) {
+            throw new PlatformException(403, "SELF_WORK_REQUIRED", "只能查看本人的工作日历");
+        }
         return plans.activeBlocks(personId);
     }
 
@@ -161,5 +186,9 @@ public class PlanningService {
                     && "WORKSPACE".equals(scopeType);
             return projectManager || workspaceApprover;
         });
+    }
+
+    private void project(SchedulePlan plan, String eventType) {
+        outbox.append(plan.uri(), System.currentTimeMillis(), eventType, plan.projectId(), Map.of());
     }
 }

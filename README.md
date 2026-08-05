@@ -28,16 +28,20 @@ RDF Platform 是一个独立的 FDE（Forward Deployed Engineering）企业执�
 - 确定性 Fake AI 和 DeepSeek V4 双抽取 Provider。
 - 候选任务的原文定位、置信度、模型/Prompt 版本与能力要求。
 - 候选确认/拒绝；只有确认后才生成正式任务。
+- 项目中心、全局项目上下文，以及“明确选择项目后才能上传”的访问边界。
 - 不以岗位硬过滤的人员能力评分与评分分解。
+- 受控能力词表、本人能力/容量维护、工作空间资源负责人确认和新增词条提案。
 - OR-Tools CP-SAT 容量、最小连续时间块和能力缺口排程。
 - 不可变排程草案、提交、责任审批、应用及个人时间块。
 - 稳定 URI、RDF/OWL Schema、SHACL Shapes、JSON-LD Context 和治理关系图。
+- PostgreSQL Outbox、SHACL 发布门禁、Apache Jena Fuseki 6.1 命名图投影与自动重试。
+- 按项目事实类型组织的证据浏览器、渐进式局部关系图和全局专家模式。
 - Flyway 事务模型、开发种子数据、领域审计和 Compose 本地环境。
 
 仍属于生产化演进项：
 
 - Temporal 持久工作流与人工 Signal；当前 Core API 同步调用无状态 Worker。
-- Fuseki Outbox 投影；当前 Compose 提供可选 Fuseki，治理图由事务事实生成。
+- Outbox 的多实例租约、死信队列和生产告警；当前已具备单实例幂等重试与降级状态。
 - S3/MinIO 对象存储适配；当前默认使用 API 容器的持久卷。
 - Keycloak/OIDC 与完整策略编辑器；当前仅有绑定回环地址的开发身份。
 - 依赖图、不可用时间、锁定时间块和上下文切换成本的完整求解模型。
@@ -54,7 +58,7 @@ flowchart LR
     Worker --> Fake["Fake Provider<br/>开发 / CI"]
     Worker --> DeepSeek["DeepSeek V4<br/>正式候选抽取"]
     Worker --> Solver["OR-Tools CP-SAT<br/>约束排程"]
-    PG -. "Outbox / 稳定 URI" .-> RDF[("Fuseki / RDF<br/>语义事实与投影")]
+    PG -->|"Outbox / SHACL / 稳定 URI"| RDF[("Fuseki 6.1 / RDF<br/>语义定义与项目投影")]
 ```
 
 为什么不是“全部用一种语言”：
@@ -80,12 +84,12 @@ flowchart LR
 
 | 层 | 选型 | 主要原因 |
 |---|---|---|
-| Web | React 19.2、TypeScript strict、Vite 8、TanStack Query、Cytoscape.js | 内部工作台无需 SSR；类型安全、交互和关系治理成熟 |
+| Web | React 19.2、TypeScript strict、Vite 8、React Router 8、TanStack Query、Cytoscape.js | 内部工作台无需 SSR；显式项目路由、类型安全、交互和关系治理成熟 |
 | Core API | Java 25、Spring Boot 4.1、Spring Modulith 2.1、Gradle 9.5 | LTS 运行时、强事务、模块约束、企业生态 |
 | Worker | Python 3.13、FastAPI、Pydantic 2 | 文档/模型生态与严格结构化校验 |
 | 排程 | OR-Tools CP-SAT | 让求解器负责约束可行性，LLM 只负责识别和解释 |
 | 事务存储 | PostgreSQL 18、Flyway | 项目、任务、排程、审批与审计的单一事实源 |
-| 语义层 | RDF/RDFS/OWL 2、SHACL、SPARQL、JSON-LD | 避免自创封闭语义格式，保持可验证和可迁移 |
+| 语义层 | Apache Jena/Fuseki 6.1、RDF/RDFS/OWL 2、SHACL、SPARQL、JSON-LD | 事务提交后异步投影；发布前验证，失败时业务事实仍可读 |
 | 文档提取 | Apache Tika 3 | 在 Core API 统一支持首期文档类型 |
 | 部署 | Docker Compose，云上托管容器 | 云优先但不提前引入 Kubernetes |
 
@@ -107,7 +111,7 @@ rdf-platform/
 │   ├── schema/                 # RDF/OWL Schema
 │   ├── shapes/                 # SHACL 校验
 │   └── seed/                   # 能力词表
-├── infrastructure/             # Nginx 与后续部署适配
+├── infrastructure/             # Nginx 与固定校验版本的 Fuseki 镜像
 ├── examples/                   # 可直接演示的项目材料
 └── docs/architecture/          # 实施计划与 ADR
 ```
@@ -117,6 +121,7 @@ Core API 当前模块：
 - `source`：Artifact、文本提取、候选任务与来源证据。
 - `work`：正式任务、能力要求和人员推荐。
 - `capability`：人员、已确认能力、每日容量和角色绑定。
+- `semantic`：Outbox 消费、RDF 构建、SHACL 校验和 Fuseki Graph Store。
 - `planning`：求解、计划版本、责任审批和时间块。
 - `project`：项目边界与截止约束。
 - `governance`：关系投影和审计读取。
@@ -147,6 +152,7 @@ docker compose up --build
 - Web：<http://localhost:5173>
 - Core API 健康检查：<http://localhost:8080/actuator/health>
 - Worker 健康检查：<http://localhost:8090/health>
+- Fuseki SPARQL：<http://localhost:3030/rdf/sparql>
 
 停止服务：
 
@@ -194,14 +200,15 @@ docker compose up --build worker api web
 
 ## 演示闭环
 
-1. 打开“纵向闭环”。
-2. 上传 [示例需求材料](examples/sample-requirements.md)。
+1. 打开“项目中心”，进入示例项目（没有项目时先创建）。
+2. 在已选项目的“纵向闭环”上传 [示例需求材料](examples/sample-requirements.md)。
 3. 对照每个候选的行号与原文片段，确认或拒绝。
 4. 选择一个正式任务，检查人员排名、能力匹配与缺口。
 5. 生成排程草案，检查每天的人员、任务与工时。
 6. 依次“提交项目责任人审批”“批准”“应用到个人日历”。
 7. 打开“我的工作”查看正式时间块。
-8. 打开“本体治理”沿 `DERIVED_FROM / CONFIRMED_FROM / ALLOCATES` 等关系检查来源。
+8. 打开“团队与能力”，从本人档案提交能力或容量变更，再以资源负责人确认。
+9. 打开“本体治理”：先查看按事实类型归档的项目证据，再按需展开局部图或专家图。
 
 开发种子身份：
 
@@ -221,7 +228,7 @@ docker compose up --build worker api web
 |---|---|---|
 | 项目、Artifact 状态、候选、正式任务 | PostgreSQL | 使用稳定 URI 投影 |
 | 排程、审批、个人时间块 | PostgreSQL | 投影计划与分配关系 |
-| 类型、关系、能力词表、角色定义 | RDF Store | 原生 RDF + SHACL |
+| 类型、关系、能力词表定义 | RDF Store | 提案在 PostgreSQL 审批，通过 SHACL 后原子发布并回填只读缓存 |
 | 原始文件与提取文本 | Artifact Store | RDF 只保留 URI 与证据定位 |
 
 URI 规则：
@@ -280,6 +287,10 @@ npm run dev
 ```
 
 ```bash
+./scripts/test-migrations.sh
+```
+
+```bash
 cd apps/worker
 pytest
 ruff check .
@@ -300,6 +311,7 @@ npm test
 - 无可行排程时返回明确冲突，不生成伪计划。
 - 未审批计划不得进入个人工作日历。
 - Spring Modulith 模块依赖必须无环。
+- 旧权限 JSON 只有在项目、工作空间角色和能力声明逐项对账后才允许删除；无效绑定必须让迁移整体回滚。
 
 提交前至少执行受影响语言的构建和测试。数据库变更只能通过新的 Flyway migration，已发布 migration 不得原地改写。
 
@@ -326,7 +338,7 @@ npm test
 ## 演进路线
 
 1. 用当前纵向闭环和脱敏真实材料验证任务识别准确率、人工纠正率和排程可用性。
-2. 接入 Temporal、S3/MinIO、Fuseki Outbox 与 OIDC，完成生产化基础设施。
+2. 接入 Temporal、S3/MinIO、OIDC，并为现有 Fuseki Outbox 增加多实例租约和生产告警。
 3. 加入依赖、会议、请假、锁定时间块、项目优先级与滚动重排。
 4. 建立实际工时、状态反馈、延期传播与项目组合资源冲突。
 5. 最后建设 PDPS 幂等迁移适配器：

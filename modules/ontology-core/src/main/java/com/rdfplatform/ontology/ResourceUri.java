@@ -45,6 +45,10 @@ public record ResourceUri(String value) {
         TASK_CANDIDATE("task-candidate"),
         TASK("task"),
         CAPABILITY("capability"),
+        CAPABILITY_CLAIM("capability-claim"),
+        CAPABILITY_TERM_PROPOSAL("capability-term-proposal"),
+        PROFILE_CHANGE_REQUEST("profile-change-request"),
+        PROJECT_MEMBERSHIP("project-membership"),
         SCHEDULE_PLAN("schedule-plan"),
         TIME_BLOCK("time-block"),
         DECISION("decision");

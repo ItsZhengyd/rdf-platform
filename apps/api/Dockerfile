@@ -2,6 +2,7 @@ FROM gradle:9.5.1-jdk25 AS build
 WORKDIR /workspace
 COPY settings.gradle.kts build.gradle.kts ./
 COPY modules/ontology-core modules/ontology-core
+COPY ontology ontology
 COPY apps/api apps/api
 RUN --mount=type=cache,target=/home/gradle/.gradle \
     gradle :apps:api:bootJar --no-daemon

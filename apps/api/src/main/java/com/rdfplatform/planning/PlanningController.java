@@ -24,16 +24,13 @@ import static com.rdfplatform.planning.PlanningModels.TimeBlock;
 @RestController
 public class PlanningController {
     private final PlanningService service;
-    private final PlanRepository repository;
     private final ActorProvider actors;
 
     public PlanningController(
             PlanningService service,
-            PlanRepository repository,
             ActorProvider actors
     ) {
         this.service = service;
-        this.repository = repository;
         this.actors = actors;
     }
 
@@ -51,8 +48,8 @@ public class PlanningController {
     }
 
     @GetMapping("/api/schedule-plans/{id}")
-    public SchedulePlan get(@PathVariable UUID id) {
-        return repository.find(id);
+    public SchedulePlan get(@PathVariable UUID id, @RequestHeader HttpHeaders headers) {
+        return service.get(id, actors.resolve(headers));
     }
 
     @PostMapping("/api/schedule-plans/{id}/submit")
@@ -80,7 +77,7 @@ public class PlanningController {
             @RequestParam(required = false) UUID personId
     ) {
         UUID actor = actors.resolve(headers);
-        return service.myWork(personId == null ? actor : personId);
+        return service.myWork(personId == null ? actor : personId, actor);
     }
 
     public record SimulateRequest(

@@ -34,3 +34,9 @@ rdf-platform:
   dev-auth:
     enabled: ${DEV_AUTH_ENABLED:true}
     user-id: ${DEV_USER_ID:00000000-0000-0000-0000-000000000101}
+  semantic:
+    enabled: ${SEMANTIC_ENABLED:true}
+    fuseki-base-url: ${FUSEKI_BASE_URL:http://localhost:3030}
+    dataset: ${FUSEKI_DATASET:rdf}
+    projection-delay-ms: ${SEMANTIC_PROJECTION_DELAY_MS:1500}
+    max-attempts: ${SEMANTIC_MAX_ATTEMPTS:8}

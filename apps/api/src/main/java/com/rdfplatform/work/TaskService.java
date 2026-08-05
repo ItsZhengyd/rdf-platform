@@ -2,6 +2,8 @@ package com.rdfplatform.work;
 
 import com.rdfplatform.capability.CapabilityModels;
 import com.rdfplatform.capability.PeopleRepository;
+import com.rdfplatform.project.ProjectAccessService;
+import com.rdfplatform.semantic.OutboxService;
 import com.rdfplatform.shared.AuditLog;
 import com.rdfplatform.shared.PlatformException;
 import com.rdfplatform.source.ArtifactRepository;
@@ -26,26 +28,38 @@ public class TaskService {
     private final TaskRepository tasks;
     private final PeopleRepository people;
     private final AuditLog audit;
+    private final OutboxService outbox;
+    private final ProjectAccessService projectAccess;
 
     public TaskService(
             ArtifactRepository artifacts,
             TaskRepository tasks,
             PeopleRepository people,
-            AuditLog audit
+            AuditLog audit,
+            OutboxService outbox,
+            ProjectAccessService projectAccess
     ) {
         this.artifacts = artifacts;
         this.tasks = tasks;
         this.people = people;
         this.audit = audit;
+        this.outbox = outbox;
+        this.projectAccess = projectAccess;
+    }
+
+    public List<Task> tasks(UUID projectId, UUID actorId) {
+        projectAccess.requireReadable(projectId, actorId);
+        return tasks.findByProject(projectId);
     }
 
     @Transactional
     public Task confirm(UUID candidateId, UUID actorId) {
+        UUID projectId = artifacts.projectIdForCandidate(candidateId);
+        projectAccess.requireReadable(projectId, actorId);
         var candidate = artifacts.candidate(candidateId);
         if (!"NEEDS_REVIEW".equals(candidate.status())) {
             throw new PlatformException(409, "CANDIDATE_STATE_CONFLICT", "候选任务已被处理");
         }
-        UUID projectId = artifacts.projectIdForArtifact(candidate.artifactId());
         Task task = tasks.createFromCandidate(projectId, candidate);
         artifacts.markConfirmed(candidateId, actorId);
         audit.append(
@@ -54,18 +68,23 @@ public class TaskService {
                 actorId,
                 Map.of("candidateUri", candidate.uri())
         );
+        outbox.append(task.uri(), System.currentTimeMillis(), "TASK_CONFIRMED", projectId, Map.of());
         return task;
     }
 
     @Transactional
     public void reject(UUID candidateId, UUID actorId) {
+        UUID projectId = artifacts.projectIdForCandidate(candidateId);
+        projectAccess.requireReadable(projectId, actorId);
         var candidate = artifacts.candidate(candidateId);
         artifacts.reject(candidateId, actorId);
         audit.append(candidate.uri(), "TASK_CANDIDATE_REJECTED", actorId, Map.of());
+        outbox.append(candidate.uri(), System.currentTimeMillis(), "TASK_CANDIDATE_REJECTED", projectId, Map.of());
     }
 
-    public List<AssigneeSuggestion> suggestions(UUID taskId) {
+    public List<AssigneeSuggestion> suggestions(UUID taskId, UUID actorId) {
         Task task = tasks.find(taskId);
+        projectAccess.requireReadable(task.projectId(), actorId);
         return people.findAll().stream()
                 .filter(CapabilityModels.Person::active)
                 .map(person -> score(task, person))

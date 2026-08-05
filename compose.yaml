@@ -50,6 +50,9 @@ services:
       UPLOAD_DIRECTORY: /app/data/uploads
       DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-true}
       DEV_USER_ID: ${DEV_USER_ID:-00000000-0000-0000-0000-000000000101}
+      SEMANTIC_ENABLED: ${SEMANTIC_ENABLED:-true}
+      FUSEKI_BASE_URL: http://fuseki:3030
+      FUSEKI_DATASET: rdf
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
     volumes:
@@ -58,6 +61,8 @@ services:
       db:
         condition: service_healthy
       worker:
+        condition: service_healthy
+      fuseki:
         condition: service_healthy
 
   web:
@@ -70,14 +75,20 @@ services:
       - api
 
   fuseki:
-    image: stain/jena-fuseki:5.5.0
-    profiles: ["semantic"]
-    environment:
-      ADMIN_PASSWORD: ${FUSEKI_ADMIN_PASSWORD:-rdf-local}
+    build:
+      context: .
+      dockerfile: infrastructure/fuseki/Dockerfile
+      args:
+        JENA_VERSION: ${JENA_VERSION:-6.1.0}
     ports:
-      - "127.0.0.1:3030:3030"
+      - "127.0.0.1:${FUSEKI_HOST_PORT:-3030}:3030"
     volumes:
-      - fuseki-data:/fuseki
+      - fuseki-data:/fuseki/databases
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:3030/$/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   minio:
     image: minio/minio:RELEASE.2025-07-23T15-54-02Z

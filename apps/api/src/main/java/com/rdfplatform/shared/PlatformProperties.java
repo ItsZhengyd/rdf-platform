@@ -10,8 +10,18 @@ public record PlatformProperties(
         String workspaceId,
         String workerBaseUrl,
         Path uploadDirectory,
-        DevAuth devAuth
+        DevAuth devAuth,
+        Semantic semantic
 ) {
     public record DevAuth(boolean enabled, UUID userId) {
+    }
+
+    public record Semantic(
+            boolean enabled,
+            String fusekiBaseUrl,
+            String dataset,
+            long projectionDelayMs,
+            int maxAttempts
+    ) {
     }
 }

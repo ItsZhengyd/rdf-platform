@@ -19,24 +19,22 @@ import static com.rdfplatform.work.WorkModels.Task;
 
 @RestController
 public class TaskController {
-    private final TaskRepository repository;
     private final TaskService service;
     private final ActorProvider actors;
 
-    public TaskController(TaskRepository repository, TaskService service, ActorProvider actors) {
-        this.repository = repository;
+    public TaskController(TaskService service, ActorProvider actors) {
         this.service = service;
         this.actors = actors;
     }
 
     @GetMapping("/api/tasks")
-    public List<Task> tasks(@RequestParam UUID projectId) {
-        return repository.findByProject(projectId);
+    public List<Task> tasks(@RequestParam UUID projectId, @RequestHeader HttpHeaders headers) {
+        return service.tasks(projectId, actors.resolve(headers));
     }
 
     @GetMapping("/api/tasks/{id}/assignee-suggestions")
-    public List<AssigneeSuggestion> suggestions(@PathVariable UUID id) {
-        return service.suggestions(id);
+    public List<AssigneeSuggestion> suggestions(@PathVariable UUID id, @RequestHeader HttpHeaders headers) {
+        return service.suggestions(id, actors.resolve(headers));
     }
 
     @PostMapping("/api/task-candidates/{id}/confirm")

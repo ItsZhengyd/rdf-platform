@@ -21,6 +21,12 @@ java {
     }
 }
 
+sourceSets {
+    main {
+        resources.srcDir("../../ontology")
+    }
+}
+
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:4.1.0"))
     implementation(platform("org.springframework.modulith:spring-modulith-bom:2.1.0"))
@@ -36,6 +42,8 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-starter-jdbc")
     implementation("org.apache.tika:tika-core:3.2.3")
     implementation("org.apache.tika:tika-parsers-standard-package:3.2.3")
+    implementation("org.apache.jena:jena-arq:6.1.0")
+    implementation("org.apache.jena:jena-shacl:6.1.0")
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 

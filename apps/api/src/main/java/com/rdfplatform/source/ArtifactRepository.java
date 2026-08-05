@@ -35,19 +35,27 @@ public class ArtifactRepository {
         this.properties = properties;
     }
 
-    public Optional<Artifact> findByHash(String sha256) {
+    public Optional<Artifact> findByHash(UUID projectId, String sha256) {
         return jdbc.sql("""
                 select id, project_id, uri, filename, content_type, sha256, status,
                        error_message, created_at
-                from artifacts where workspace_id = :workspaceId and sha256 = :sha256
+                from artifacts
+                where workspace_id = :workspaceId and project_id = :projectId and sha256 = :sha256
                 """)
                 .param("workspaceId", properties.workspaceId())
+                .param("projectId", projectId)
                 .param("sha256", sha256)
                 .query(Artifact.class)
                 .optional();
     }
 
-    public Artifact insert(UUID projectId, String filename, String contentType, String sha256, Path path) {
+    public Optional<Artifact> insertIfAbsent(
+            UUID projectId,
+            String filename,
+            String contentType,
+            String sha256,
+            Path path
+    ) {
         UUID id = UUID.randomUUID();
         String uri = ResourceUri.of(
                 properties.workspaceId(),
@@ -63,6 +71,7 @@ public class ArtifactRepository {
                     :id, :projectId, :workspaceId, :uri, :filename, :contentType,
                     :sha256, :path, 'STORED'
                 )
+                on conflict (project_id, sha256) do nothing
                 returning id, project_id, uri, filename, content_type, sha256,
                           status, error_message, created_at
                 """)
@@ -75,7 +84,7 @@ public class ArtifactRepository {
                 .param("sha256", sha256)
                 .param("path", path.toString())
                 .query(Artifact.class)
-                .single();
+                .optional();
     }
 
     public Artifact find(UUID id) {
@@ -275,6 +284,21 @@ public class ArtifactRepository {
                 .query(UUID.class)
                 .optional()
                 .orElseThrow(() -> new PlatformException(404, "ARTIFACT_NOT_FOUND", "材料不存在"));
+    }
+
+    public UUID projectIdForCandidate(UUID candidateId) {
+        return jdbc.sql("""
+                select artifact.project_id
+                from task_candidates candidate
+                join artifacts artifact on artifact.id = candidate.artifact_id
+                where candidate.id = :candidateId
+                  and candidate.workspace_id = :workspaceId
+                """)
+                .param("candidateId", candidateId)
+                .param("workspaceId", properties.workspaceId())
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new PlatformException(404, "CANDIDATE_NOT_FOUND", "候选任务不存在"));
     }
 
     public void markConfirmed(UUID id, UUID actorId) {

@@ -1,5 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router";
 import {
   Activity,
   ArrowRight,
@@ -20,11 +21,12 @@ import {
   UploadCloud,
   Users,
 } from "lucide-react";
-import { api, type Artifact, type Candidate, type SchedulePlan } from "./api";
+import { ACTOR_ID, api, type Artifact, type Candidate, type SchedulePlan } from "./api";
+import GovernanceExplorer from "./GovernanceExplorer";
+import ProjectCenter from "./ProjectCenter";
+import TeamCapability from "./TeamCapability";
 
-const OntologyGraph = lazy(() => import("./OntologyGraph"));
-
-type Tab = "workflow" | "my-work" | "team" | "governance";
+type Tab = "projects" | "workflow" | "my-work" | "team" | "governance";
 
 const flowSteps = [
   { label: "材料接入", helper: "原文与证据" },
@@ -34,16 +36,30 @@ const flowSteps = [
 ];
 
 function App() {
+  const location = useLocation();
+  const projectKey = location.pathname.match(/^\/projects\/([^/]+)/)?.[1] ?? "projects";
+  return <AppWorkspace key={projectKey} />;
+}
+
+function AppWorkspace() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("workflow");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pathMatch = location.pathname.match(/^\/projects\/([^/]+)\/(workflow|my-work|team|governance)$/);
+  const projectId = pathMatch?.[1] ?? null;
+  const tab: Tab = location.pathname === "/projects" ? "projects" : (pathMatch?.[2] as Tab | undefined) ?? "projects";
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [plan, setPlan] = useState<SchedulePlan | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
-  const project = projects.data?.[0];
+  const project = projects.data?.find((item) => item.id === projectId);
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
+  const canApproveWorkspace = people.data
+    ?.find((person) => person.id === ACTOR_ID)
+    ?.roleBindings.some((binding) => binding.role === "RESOURCE_APPROVER" && binding.scopeType === "WORKSPACE")
+    ?? false;
   const tasks = useQuery({
     queryKey: ["tasks", project?.id],
     queryFn: () => api.tasks(project!.id),
@@ -64,11 +80,18 @@ function App() {
     queryFn: api.myWork,
     enabled: tab === "my-work" || plan?.status === "ACTIVE",
   });
-  const graph = useQuery({
-    queryKey: ["graph"],
-    queryFn: api.graph,
-    enabled: tab === "governance",
-  });
+
+  useEffect(() => {
+    if (location.pathname === "/" || (!pathMatch && location.pathname !== "/projects")) {
+      navigate("/projects", { replace: true });
+    }
+  }, [location.pathname, navigate, pathMatch]);
+
+  useEffect(() => {
+    if (projectId && projects.isSuccess && !project) {
+      navigate("/projects", { replace: true });
+    }
+  }, [navigate, project, projectId, projects.isSuccess]);
 
   const upload = useMutation({
     mutationFn: async (file: File) => {
@@ -155,7 +178,11 @@ function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar tab={tab} onChange={setTab} />
+      <Sidebar
+        tab={tab}
+        projectId={projectId}
+        onChange={(next) => navigate(next === "projects" ? "/projects" : projectId ? `/projects/${projectId}/${next}` : "/projects")}
+      />
       <main className="main-content">
         <header className="topbar">
           <div>
@@ -163,6 +190,16 @@ function App() {
             <h1>{pageTitle(tab)}</h1>
           </div>
           <div className="topbar-actions">
+            {projects.data && projects.data.length > 0 && (
+              <select
+                className="project-context-select"
+                value={projectId ?? ""}
+                onChange={(event) => navigate(`/projects/${event.target.value}/workflow`)}
+              >
+                <option value="" disabled>选择项目</option>
+                {projects.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            )}
             <span className="live-indicator">
               <span />
               LOCAL PROFILE
@@ -183,7 +220,14 @@ function App() {
           </div>
         )}
 
-        {tab === "workflow" && (
+        {tab === "projects" && (
+          <ProjectCenter
+            projects={projects.data ?? []}
+            loading={projects.isLoading}
+            onOpen={(item) => navigate(`/projects/${item.id}/workflow`)}
+          />
+        )}
+        {tab === "workflow" && project && (
           <Workflow
             project={project}
             peopleCount={people.data?.length ?? 0}
@@ -211,17 +255,16 @@ function App() {
           />
         )}
         {tab === "my-work" && <MyWork blocks={myWork.data ?? []} loading={myWork.isLoading} />}
-        {tab === "team" && <Team people={people.data ?? []} />}
-        {tab === "governance" && (
-          <Governance graph={graph.data} loading={graph.isLoading} error={graph.error} />
-        )}
+        {tab === "team" && <TeamCapability people={people.data ?? []} canApprove={canApproveWorkspace} />}
+        {tab === "governance" && projectId && <GovernanceExplorer projectId={projectId} canUseExpert={canApproveWorkspace} />}
       </main>
     </div>
   );
 }
 
-function Sidebar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) {
+function Sidebar({ tab, projectId, onChange }: { tab: Tab; projectId: string | null; onChange: (tab: Tab) => void }) {
   const items: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard }> = [
+    { id: "projects", label: "项目中心", icon: Boxes },
     { id: "workflow", label: "纵向闭环", icon: LayoutDashboard },
     { id: "my-work", label: "我的工作", icon: CalendarDays },
     { id: "team", label: "团队与能力", icon: Users },
@@ -245,11 +288,12 @@ function Sidebar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) 
           <button
             key={item.id}
             className={tab === item.id ? "nav-item active" : "nav-item"}
+            disabled={item.id !== "projects" && !projectId}
             onClick={() => onChange(item.id)}
           >
             <item.icon size={18} />
             <span>{item.label}</span>
-            {item.id === "workflow" && <em>01</em>}
+            {item.id === "projects" && <em>00</em>}
           </button>
         ))}
       </nav>
@@ -664,58 +708,6 @@ function MyWork({ blocks, loading }: { blocks: SchedulePlan["blocks"]; loading: 
   );
 }
 
-function Team({ people }: { people: Array<{ id: string; name: string; title: string; dailyCapacity: number; capabilities: Array<{ code: string; label: string; level: number }> }> }) {
-  return (
-    <section className="page-stack">
-      <div className="page-intro">
-        <span className="section-kicker">CAPABILITY NETWORK</span>
-        <h2>岗位表达组织责任，能力决定谁适合完成任务。</h2>
-        <p>技术经理可以写代码，开发人员也可以承担方案与需求工作；系统只依据已确认能力和真实容量评分。</p>
-      </div>
-      <div className="people-grid">
-        {people.map((person) => (
-          <article className="person-card" key={person.id}>
-            <div className="person-card-head"><div className="person-avatar large">{person.name.slice(-1)}</div><div><strong>{person.name}</strong><span>{person.title}</span></div><em>{person.dailyCapacity}h/日</em></div>
-            <div className="capability-bars">
-              {person.capabilities.map((item) => (
-                <div key={item.code}>
-                  <span>{item.label}</span>
-                  <div><i style={{ width: `${item.level * 20}%` }} /></div>
-                  <strong>L{item.level}</strong>
-                </div>
-              ))}
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Governance({ graph, loading, error }: { graph?: Awaited<ReturnType<typeof api.graph>>; loading: boolean; error: Error | null }) {
-  return (
-    <section className="page-stack">
-      <div className="page-intro">
-        <span className="section-kicker">SEMANTIC GOVERNANCE</span>
-        <h2>图不是业务页面，而是事实、来源与决策的解释层。</h2>
-        <p>PostgreSQL 与 RDF 使用同一个稳定 URI；治理人员可以沿关系回溯任务如何从材料进入计划。</p>
-      </div>
-      <section className="panel graph-panel">
-        <PanelHeader icon={Network} eyebrow="ONTOLOGY PROJECTION" title="对象与关系" action={graph ? <span className="policy-note">{graph.nodes.length} nodes · {graph.edges.length} edges</span> : undefined} />
-        {loading ? (
-          <Loading label="正在加载语义投影…" />
-        ) : error ? (
-          <EmptyState icon={Network} title="治理图加载失败" text={error.message} />
-        ) : graph ? (
-          <Suspense fallback={<Loading label="正在加载图形引擎…" />}>
-            <OntologyGraph graph={graph} />
-          </Suspense>
-        ) : null}
-      </section>
-    </section>
-  );
-}
-
 function Metric({ label, value, suffix, icon: Icon }: { label: string; value: string; suffix?: string; icon: typeof Boxes }) {
   return <div className="metric-card"><Icon size={18} /><span>{label}</span><strong>{value}</strong>{suffix && <em>{suffix}</em>}</div>;
 }
@@ -742,7 +734,7 @@ function compactUri(uri: string) {
 }
 
 function pageTitle(tab: Tab) {
-  return { workflow: "纵向闭环工作台", "my-work": "我的工作", team: "团队与能力", governance: "本体治理" }[tab];
+  return { projects: "项目中心", workflow: "纵向闭环工作台", "my-work": "我的工作", team: "团队与能力", governance: "本体治理" }[tab];
 }
 
 export default App;

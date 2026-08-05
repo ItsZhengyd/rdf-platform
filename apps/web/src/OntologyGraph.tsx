@@ -10,9 +10,21 @@ const colors: Record<string, string> = {
   Task: "#4fd29c",
   SchedulePlan: "#ff7a7a",
   TimeBlock: "#f8df80",
+  Capability: "#9ad7b4",
+  CapabilityClaim: "#6eb6a2",
+  CapabilityRequirement: "#c9e7d4",
+  ProjectMembership: "#9fc8ef",
 };
 
-export default function OntologyGraph({ graph }: { graph: Graph }) {
+export default function OntologyGraph({
+  graph,
+  focusUri,
+  onSelect,
+}: {
+  graph: Graph;
+  focusUri?: string;
+  onSelect?: (uri: string) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -20,15 +32,15 @@ export default function OntologyGraph({ graph }: { graph: Graph }) {
     const instance = cytoscape({
       container: container.current,
       elements: [
-        ...graph.nodes.map((node) => ({ data: node })),
+        ...graph.nodes.map((node) => ({ data: node, classes: node.uri === focusUri ? "focused" : "" })),
         ...graph.edges.map((edge) => ({ data: edge })),
       ],
-      layout: { name: "cose", animate: false, padding: 28 },
+      layout: { name: "breadthfirst", animate: false, padding: 28, spacingFactor: 1.2 },
       style: [
         {
           selector: "node",
           style: {
-            label: "data(label)",
+            label: "",
             "background-color": (element) => colors[element.data("type")] ?? "#d8dedb",
             color: "#14251d",
             "font-size": "10px",
@@ -42,6 +54,17 @@ export default function OntologyGraph({ graph }: { graph: Graph }) {
           },
         },
         {
+          selector: "node.focused, node:selected",
+          style: {
+            label: "data(label)",
+            width: 50,
+            height: 50,
+            "border-width": 4,
+            "text-valign": "top",
+            "text-margin-y": -8,
+          },
+        },
+        {
           selector: "edge",
           style: {
             width: 1.4,
@@ -49,17 +72,13 @@ export default function OntologyGraph({ graph }: { graph: Graph }) {
             "target-arrow-color": "#9ca9a2",
             "target-arrow-shape": "triangle",
             "curve-style": "bezier",
-            label: "data(relation)",
-            "font-size": "7px",
-            color: "#69736d",
-            "text-background-color": "#f6f5ee",
-            "text-background-opacity": 0.8,
           },
         },
       ],
     });
+    instance.on("tap", "node", (event) => onSelect?.(event.target.data("uri")));
     return () => instance.destroy();
-  }, [graph]);
+  }, [graph, focusUri, onSelect]);
 
   return <div className="graph-canvas" ref={container} />;
 }

@@ -1,11 +1,14 @@
 package com.rdfplatform.source;
 
+import com.rdfplatform.project.ProjectAccessService;
+import com.rdfplatform.semantic.OutboxService;
 import com.rdfplatform.shared.AuditLog;
 import com.rdfplatform.shared.PlatformException;
 import com.rdfplatform.shared.PlatformProperties;
 import com.rdfplatform.shared.WorkerClient;
 import org.apache.tika.Tika;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -28,22 +31,32 @@ public class ArtifactService {
     private final PlatformProperties properties;
     private final WorkerClient worker;
     private final AuditLog audit;
+    private final ProjectAccessService projectAccess;
+    private final OutboxService outbox;
+    private final TransactionTemplate transactions;
     private final Tika tika = new Tika();
 
     public ArtifactService(
             ArtifactRepository repository,
             PlatformProperties properties,
             WorkerClient worker,
-            AuditLog audit
+            AuditLog audit,
+            ProjectAccessService projectAccess,
+            OutboxService outbox,
+            TransactionTemplate transactions
     ) {
         this.repository = repository;
         this.properties = properties;
         this.worker = worker;
         this.audit = audit;
+        this.projectAccess = projectAccess;
+        this.outbox = outbox;
+        this.transactions = transactions;
         tika.setMaxStringLength(500_000);
     }
 
     public Artifact upload(UUID projectId, MultipartFile file, UUID actorId) {
+        projectAccess.requireActive(projectId, actorId);
         if (file.isEmpty() || file.getOriginalFilename() == null) {
             throw new PlatformException(400, "EMPTY_ARTIFACT", "请选择非空材料文件");
         }
@@ -54,22 +67,50 @@ public class ArtifactService {
         try {
             byte[] content = file.getBytes();
             String sha256 = sha256(content);
-            var existing = repository.findByHash(sha256);
+            var existing = repository.findByHash(projectId, sha256);
             if (existing.isPresent()) {
                 return existing.get();
             }
             Files.createDirectories(properties.uploadDirectory());
             Path path = properties.uploadDirectory().resolve(UUID.randomUUID() + extension(filename));
             Files.write(path, content, StandardOpenOption.CREATE_NEW);
-            Artifact artifact = repository.insert(
-                    projectId,
-                    filename,
-                    file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
-                    sha256,
-                    path
-            );
-            audit.append(artifact.uri(), "ARTIFACT_UPLOADED", actorId, Map.of("filename", filename));
-            return artifact;
+            try {
+                PersistedArtifact persisted = transactions.execute(status -> {
+                    var inserted = repository.insertIfAbsent(
+                            projectId,
+                            filename,
+                            file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
+                            sha256,
+                            path
+                    );
+                    if (inserted.isEmpty()) {
+                        return new PersistedArtifact(
+                                repository.findByHash(projectId, sha256).orElseThrow(),
+                                false
+                        );
+                    }
+                    Artifact artifact = inserted.get();
+                    audit.append(artifact.uri(), "ARTIFACT_UPLOADED", actorId, Map.of("filename", filename));
+                    outbox.append(
+                            artifact.uri(),
+                            1,
+                            "ARTIFACT_UPLOADED",
+                            projectId,
+                            Map.of("filename", filename)
+                    );
+                    return new PersistedArtifact(artifact, true);
+                });
+                if (persisted == null) {
+                    throw new IllegalStateException("Artifact transaction returned no result");
+                }
+                if (!persisted.created()) {
+                    deleteQuietly(path);
+                }
+                return persisted.artifact();
+            } catch (RuntimeException exception) {
+                deleteQuietly(path);
+                throw exception;
+            }
         } catch (IOException exception) {
             throw new PlatformException(500, "ARTIFACT_STORAGE_FAILED", "材料保存失败");
         }
@@ -77,6 +118,8 @@ public class ArtifactService {
 
     public Artifact extract(UUID artifactId, UUID actorId) {
         Artifact artifact = repository.find(artifactId);
+        UUID projectId = artifact.projectId();
+        projectAccess.requireReadable(projectId, actorId);
         repository.markExtracting(artifactId);
         try {
             String text = tika.parseToString(repository.storagePath(artifactId));
@@ -86,14 +129,23 @@ public class ArtifactService {
             WorkerClient.ExtractResponse response = worker.extract(
                     new WorkerClient.ExtractRequest(artifactId.toString(), artifact.filename(), text)
             );
-            repository.replaceCandidates(artifactId, response);
-            repository.markReady(artifactId, text);
-            audit.append(
-                    artifact.uri(),
-                    "TASK_CANDIDATES_EXTRACTED",
-                    actorId,
-                    Map.of("count", response.candidates().size(), "modelId", response.modelId())
-            );
+            transactions.executeWithoutResult(status -> {
+                repository.replaceCandidates(artifactId, response);
+                repository.markReady(artifactId, text);
+                audit.append(
+                        artifact.uri(),
+                        "TASK_CANDIDATES_EXTRACTED",
+                        actorId,
+                        Map.of("count", response.candidates().size(), "modelId", response.modelId())
+                );
+                outbox.append(
+                        artifact.uri(),
+                        System.currentTimeMillis(),
+                        "TASK_CANDIDATES_EXTRACTED",
+                        projectId,
+                        Map.of("count", response.candidates().size())
+                );
+            });
             return repository.find(artifactId);
         } catch (PlatformException exception) {
             repository.markFailed(artifactId, exception.getMessage());
@@ -104,8 +156,9 @@ public class ArtifactService {
         }
     }
 
-    public List<Candidate> candidates(UUID artifactId) {
-        repository.find(artifactId);
+    public List<Candidate> candidates(UUID artifactId, UUID actorId) {
+        Artifact artifact = repository.find(artifactId);
+        projectAccess.requireReadable(artifact.projectId(), actorId);
         return repository.candidates(artifactId);
     }
 
@@ -114,6 +167,8 @@ public class ArtifactService {
             ArtifactRepository.UpdateCandidate update,
             UUID actorId
     ) {
+        UUID projectId = repository.projectIdForCandidate(candidateId);
+        projectAccess.requireReadable(projectId, actorId);
         Candidate candidate = repository.update(candidateId, update);
         audit.append(
                 candidate.uri(),
@@ -144,5 +199,16 @@ public class ArtifactService {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 unavailable", exception);
         }
+    }
+
+    private void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // A failed cleanup must not hide the original storage or transaction error.
+        }
+    }
+
+    private record PersistedArtifact(Artifact artifact, boolean created) {
     }
 }

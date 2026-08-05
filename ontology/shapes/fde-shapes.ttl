@@ -15,3 +15,21 @@ fde:TaskShape a sh:NodeShape ;
   sh:property [ sh:path fde:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
   sh:property [ sh:path fde:confirmedFrom ; sh:minCount 1 ; sh:maxCount 1 ] ;
   sh:property [ sh:path fde:requiresCapability ; sh:minCount 1 ] .
+
+fde:ProjectShape a sh:NodeShape ;
+  sh:targetClass fde:Project ;
+  sh:property [ sh:path fde:workspaceId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:status ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+fde:CapabilityShape a sh:NodeShape ;
+  sh:targetClass fde:Capability ;
+  sh:property [ sh:path fde:workspaceId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:code ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path fde:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+fde:CapabilityClaimShape a sh:NodeShape ;
+  sh:targetClass fde:CapabilityClaim ;
+  sh:property [ sh:path fde:claimedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:class fde:Person ] ;
+  sh:property [ sh:path fde:assertsCapability ; sh:minCount 1 ; sh:maxCount 1 ; sh:class fde:Capability ] ;
+  sh:property [ sh:path fde:level ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 5 ] .

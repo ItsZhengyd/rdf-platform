@@ -17,6 +17,25 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Project" }
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1 }
+                description: { type: string }
+                deadline: { type: string, format: date }
+      responses:
+        "200":
+          description: Project created with the actor as PROJECT_MANAGER
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
   /api/people:
     get:
       operationId: listPeople
@@ -28,14 +47,57 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Person" }
-  /api/artifacts:
+  /api/projects/{projectId}:
+    get:
+      operationId: getProject
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Accessible project detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "403": { description: Project membership or workspace approver role required }
+  /api/projects/{projectId}/members:
+    get:
+      operationId: listProjectMembers
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Active and historical project memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProjectMembership" }
+    post:
+      operationId: addProjectMember
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [personId, role]
+              properties:
+                personId: { type: string, format: uuid }
+                role: { enum: [PROJECT_MANAGER, PROJECT_MEMBER] }
+      responses:
+        "200":
+          description: Membership created or returned idempotently
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectMembership" }
+        "403": { description: Project manager or workspace approver role required }
+  /api/projects/{projectId}/artifacts:
     post:
       operationId: uploadArtifact
       parameters:
-        - in: query
-          name: projectId
-          required: true
-          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/ProjectId"
       requestBody:
         required: true
         content:
@@ -180,6 +242,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SchedulePlan" }
+  /api/schedule-plans/{planId}:
+    get:
+      operationId: getSchedulePlan
+      parameters:
+        - $ref: "#/components/parameters/PlanId"
+      responses:
+        "200":
+          description: Accessible project schedule plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchedulePlan" }
+        "403": { description: Project access required }
   /api/schedule-plans/{planId}/decisions:
     post:
       operationId: decideSchedulePlan
@@ -225,13 +299,292 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/TimeBlock" }
-  /api/governance/graph:
+  /api/capability-terms:
+    get:
+      operationId: searchCapabilityTerms
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        "200":
+          description: Active controlled capability vocabulary
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CapabilityTerm" }
+  /api/people/{personId}/capability-claims:
+    get:
+      operationId: listCapabilityClaims
+      parameters:
+        - $ref: "#/components/parameters/PersonId"
+      responses:
+        "200":
+          description: Confirmed and pending capability revisions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CapabilityClaim" }
+    post:
+      operationId: submitCapabilityClaim
+      parameters:
+        - $ref: "#/components/parameters/PersonId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [capabilityUri, level]
+              properties:
+                capabilityUri: { type: string }
+                level: { type: integer, minimum: 1, maximum: 5 }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Pending self-maintained claim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilityClaim" }
+        "403": { description: Actor can only maintain their own profile }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/people/{personId}/profile:
+    get:
+      operationId: getPersonProfile
+      parameters:
+        - $ref: "#/components/parameters/PersonId"
+      responses:
+        "200":
+          description: Effective person profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+  /api/people/{personId}/profile-change-requests:
+    get:
+      operationId: listProfileChangeRequests
+      parameters:
+        - $ref: "#/components/parameters/PersonId"
+      responses:
+        "200":
+          description: Effective and pending profile changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProfileChangeRequest" }
+  /api/people/{personId}/daily-capacity-requests:
+    post:
+      operationId: submitDailyCapacityRequest
+      parameters:
+        - $ref: "#/components/parameters/PersonId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: { type: number, minimum: 0.5, maximum: 24 }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Pending self-maintained capacity change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfileChangeRequest" }
+        "403": { description: Actor can only maintain their own profile }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/capability-term-proposals:
+    post:
+      operationId: proposeCapabilityTerm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, label]
+              properties:
+                code: { type: string, minLength: 2, maxLength: 80 }
+                label: { type: string, minLength: 1 }
+                definition: { type: string }
+      responses:
+        "200":
+          description: Pending controlled-vocabulary proposal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilityTermProposal" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/capability-reviews:
+    get:
+      operationId: getCapabilityReviewQueue
+      responses:
+        "200":
+          description: Pending claims, profile changes, and term proposals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewQueue" }
+        "403": { description: RESOURCE_APPROVER role required }
+  /api/capability-claims/{claimId}/decision:
+    post:
+      operationId: decideCapabilityClaim
+      parameters:
+        - in: path
+          name: claimId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewDecision" }
+      responses:
+        "200":
+          description: Confirmed or rejected capability revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilityClaim" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/profile-change-requests/{requestId}/decision:
+    post:
+      operationId: decideProfileChangeRequest
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewDecision" }
+      responses:
+        "200":
+          description: Confirmed or rejected profile revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfileChangeRequest" }
+        "403": { description: RESOURCE_APPROVER role required }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/capability-term-proposals/{proposalId}/decision:
+    post:
+      operationId: decideCapabilityTermProposal
+      parameters:
+        - in: path
+          name: proposalId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewDecision" }
+      responses:
+        "200":
+          description: Rejected proposal or proposal awaiting SHACL-gated publication
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapabilityTermProposal" }
+        "403": { description: RESOURCE_APPROVER role required }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/governance/projects/{projectId}/summary:
+    get:
+      operationId: getProjectEvidenceSummary
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200": { description: PostgreSQL-backed project facts grouped by source type }
+  /api/governance/projects/{projectId}/graph:
     get:
       operationId: getGovernanceGraph
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - in: query
+          name: focusUri
+          schema: { type: string }
+        - in: query
+          name: depth
+          schema: { type: integer, minimum: 1, maximum: 3, default: 1 }
+        - in: query
+          name: types
+          schema: { type: string }
+        - in: query
+          name: includeTimeBlocks
+          schema: { type: boolean, default: false }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 10, maximum: 200, default: 60 }
+        - in: query
+          name: cursor
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
-        "200": { description: Semantic relationship projection }
+        "200":
+          description: Bounded project semantic neighborhood with graceful degradation metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Graph" }
+  /api/governance/expert/graph:
+    get:
+      operationId: getWorkspaceExpertGraph
+      parameters:
+        - in: query
+          name: scope
+          schema: { enum: [workspace, project], default: workspace }
+        - in: query
+          name: projectId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: focusUri
+          schema: { type: string }
+        - in: query
+          name: depth
+          schema: { type: integer, minimum: 1, maximum: 3, default: 2 }
+        - in: query
+          name: types
+          schema: { type: string }
+        - in: query
+          name: includeTimeBlocks
+          schema: { type: boolean, default: false }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 10, maximum: 200, default: 150 }
+        - in: query
+          name: cursor
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Bounded workspace or project expert graph
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Graph" }
+        "403": { description: RESOURCE_APPROVER role required }
+  /api/governance/audit-events:
+    get:
+      operationId: listGovernanceAuditEvents
+      responses:
+        "200":
+          description: Latest workspace audit events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object }
+        "403": { description: RESOURCE_APPROVER role required }
 components:
   parameters:
+    ProjectId:
+      in: path
+      name: projectId
+      required: true
+      schema: { type: string, format: uuid }
+    PersonId:
+      in: path
+      name: personId
+      required: true
+      schema: { type: string, format: uuid }
     ArtifactId:
       in: path
       name: artifactId
@@ -264,6 +617,17 @@ components:
         description: { type: string }
         deadline: { type: string, format: date }
         status: { type: string }
+    ProjectMembership:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        uri: { type: string }
+        projectId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        personName: { type: string }
+        role: { enum: [PROJECT_MANAGER, PROJECT_MEMBER] }
+        status: { type: string }
+        version: { type: integer, minimum: 0 }
     Artifact:
       type: object
       required: [id, projectId, uri, filename, status]
@@ -336,6 +700,82 @@ components:
         dailyCapacity: { type: number }
         capabilities: { type: array, items: { type: object } }
         roleBindings: { type: array, items: { type: object } }
+        pendingReviewCount: { type: integer, minimum: 0 }
+    CapabilityTerm:
+      type: object
+      required: [uri, code, label, status, semanticRevision]
+      properties:
+        uri: { type: string }
+        code: { type: string }
+        label: { type: string }
+        definition: { type: string }
+        status: { type: string }
+        semanticRevision: { type: integer, format: int64 }
+    CapabilityClaim:
+      type: object
+      required: [id, personId, capabilityUri, level, status, revision, version]
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        personName: { type: string }
+        capabilityUri: { type: string }
+        capabilityCode: { type: string }
+        capabilityLabel: { type: string }
+        level: { type: integer, minimum: 1, maximum: 5 }
+        status: { enum: [PENDING_REVIEW, CONFIRMED, REJECTED, SUPERSEDED] }
+        revision: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 0 }
+    ProfileChangeRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        personName: { type: string }
+        fieldName: { enum: [DAILY_CAPACITY] }
+        previousValue: { type: string }
+        proposedValue: { type: string }
+        status: { enum: [PENDING_REVIEW, CONFIRMED, REJECTED] }
+        version: { type: integer, minimum: 0 }
+    CapabilityTermProposal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        proposedCode: { type: string }
+        proposedLabel: { type: string }
+        definition: { type: string }
+        status: { enum: [PENDING_REVIEW, APPROVED_PENDING_PUBLICATION, PUBLICATION_FAILED, PUBLISHED, REJECTED] }
+        publishedCapabilityUri: { type: string }
+        publicationError: { type: string }
+        version: { type: integer, minimum: 0 }
+    ReviewQueue:
+      type: object
+      required: [capabilityClaims, profileChanges, termProposals]
+      properties:
+        capabilityClaims:
+          type: array
+          items: { $ref: "#/components/schemas/CapabilityClaim" }
+        profileChanges:
+          type: array
+          items: { $ref: "#/components/schemas/ProfileChangeRequest" }
+        termProposals:
+          type: array
+          items: { $ref: "#/components/schemas/CapabilityTermProposal" }
+    ReviewDecision:
+      type: object
+      required: [approved, expectedVersion]
+      properties:
+        approved: { type: boolean }
+        expectedVersion: { type: integer, minimum: 0 }
+        comment: { type: string }
+    Graph:
+      type: object
+      required: [available, nodes, edges, meta]
+      properties:
+        available: { type: boolean }
+        warning: { type: string }
+        nodes: { type: array, items: { type: object } }
+        edges: { type: array, items: { type: object } }
+        meta: { type: object }
     AssigneeSuggestion:
       type: object
       properties:
