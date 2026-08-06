@@ -141,11 +141,44 @@ describe("ProjectCreateDialog", () => {
 
     expect((screen.getByRole("button", { name: "取消" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "关闭创建项目弹窗" }) as HTMLButtonElement).disabled).toBe(true);
+    const dialog = screen.getByRole("dialog", { name: "创建项目" });
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+    await user.tab();
+    expect(document.activeElement).toBe(dialog);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeNull();
     expect(createProject).toHaveBeenCalledTimes(1);
 
     resolveProject(createdProject);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(createdProject));
+  });
+
+  it("keeps the operation locked until project query invalidation finishes", async () => {
+    const user = userEvent.setup();
+    const createProject = vi.spyOn(api, "createProject").mockResolvedValue(createdProject);
+    const onCreated = vi.fn();
+    const { queryClient } = renderHarness({ onCreated });
+    let releaseInvalidation: () => void = () => undefined;
+    const invalidation = new Promise<void>((resolve) => {
+      releaseInvalidation = resolve;
+    });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries").mockReturnValue(invalidation);
+
+    await user.type(screen.getByLabelText("项目名称 必填"), "刷新期间锁定");
+    await user.click(screen.getByRole("button", { name: "创建并进入" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["projects"] }));
+
+    expect((screen.getByRole("button", { name: "正在创建…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "取消" }) as HTMLButtonElement).disabled).toBe(true);
+    const form = screen.getByRole("dialog", { name: "创建项目" }).querySelector("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    await user.keyboard("{Escape}");
+    expect(createProject).toHaveBeenCalledTimes(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+
+    releaseInvalidation();
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(createdProject));
   });
 

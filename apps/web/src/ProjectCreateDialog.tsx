@@ -21,12 +21,13 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const pendingRef = useRef(false);
+  const submittingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const create = useMutation({
     mutationFn: (input: { name: string; description: string; deadline?: string }) => api.createProject(input),
@@ -40,18 +41,18 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
   }, []);
 
   useEffect(() => {
-    pendingRef.current = create.isPending;
-  }, [create.isPending]);
-
-  useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   const requestClose = () => {
-    if (pendingRef.current) return;
+    if (submittingRef.current) return;
     resetForm();
     onClose();
   };
+
+  useEffect(() => {
+    if (submitting) dialogRef.current?.focus();
+  }, [submitting]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +65,7 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
 
     const handleDocumentKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (!pendingRef.current) {
+        if (!submittingRef.current) {
           resetForm();
           onCloseRef.current();
         }
@@ -75,7 +76,11 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
       const dialog = dialogRef.current;
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector));
-      if (focusable.length === 0) return;
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -106,8 +111,10 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = name.trim();
-    if (!trimmedName || create.isPending) return;
+    if (!trimmedName || submittingRef.current) return;
 
+    submittingRef.current = true;
+    setSubmitting(true);
     setError(null);
     try {
       const project = await create.mutateAsync({
@@ -115,11 +122,15 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
         description: description.trim(),
         deadline: deadline || undefined,
       });
-      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      await queryClient.invalidateQueries({ queryKey: ["projects"] }).catch(() => undefined);
       resetForm();
+      submittingRef.current = false;
+      setSubmitting(false);
       onClose();
       onCreated(project);
     } catch (cause) {
+      submittingRef.current = false;
+      setSubmitting(false);
       setError(cause instanceof Error ? cause.message : "项目创建失败，请稍后重试");
     }
   };
@@ -137,9 +148,11 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
         aria-describedby="project-create-description"
         aria-labelledby="project-create-title"
         aria-modal="true"
+        aria-busy={submitting}
         className="project-create-dialog"
         ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
       >
         <header className="project-dialog-head">
           <div>
@@ -150,7 +163,7 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
           <button
             aria-label="关闭创建项目弹窗"
             className="project-dialog-close"
-            disabled={create.isPending}
+            disabled={submitting}
             onClick={requestClose}
             type="button"
           >
@@ -164,7 +177,7 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
               <span>项目名称 <em>必填</em></span>
               <input
                 autoComplete="off"
-                disabled={create.isPending}
+                disabled={submitting}
                 id="project-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：客户交付平台一期"
@@ -176,7 +189,7 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
             <label htmlFor="project-description">
               <span>目标与范围 <em>选填</em></span>
               <textarea
-                disabled={create.isPending}
+                disabled={submitting}
                 id="project-description"
                 onChange={(event) => setDescription(event.target.value)}
                 onKeyDown={handleDescriptionKeyDown}
@@ -188,7 +201,7 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
             <label htmlFor="project-deadline">
               <span>计划截止 <em>选填</em></span>
               <input
-                disabled={create.isPending}
+                disabled={submitting}
                 id="project-deadline"
                 onChange={(event) => setDeadline(event.target.value)}
                 type="date"
@@ -205,12 +218,12 @@ export default function ProjectCreateDialog({ open, onClose, onCreated }: Projec
           </div>
 
           <footer className="project-dialog-actions">
-            <button className="ghost-button" disabled={create.isPending} onClick={requestClose} type="button">
+            <button className="ghost-button" disabled={submitting} onClick={requestClose} type="button">
               取消
             </button>
-            <button className="primary-button" disabled={!name.trim() || create.isPending} type="submit">
-              {create.isPending && <LoaderCircle aria-hidden="true" className="spin" size={15} />}
-              {create.isPending ? "正在创建…" : "创建并进入"}
+            <button className="primary-button" disabled={!name.trim() || submitting} type="submit">
+              {submitting && <LoaderCircle aria-hidden="true" className="spin" size={15} />}
+              {submitting ? "正在创建…" : "创建并进入"}
             </button>
           </footer>
         </form>
