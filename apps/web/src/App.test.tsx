@@ -50,6 +50,7 @@ describe("App information architecture", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "项目执行" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "项目执行" })).not.toBeNull();
     expect(await screen.findByText("材料接入")).not.toBeNull();
+    expect(screen.getByRole("main").querySelector(":scope > section")?.className).toBe("flow-stepper");
     expect(screen.queryByText("VERTICAL SLICE 01")).toBeNull();
     expect(screen.queryByText("让每一个个人时间块，都能追溯到项目材料。")).toBeNull();
     expect(screen.queryByText("闭环成熟度")).toBeNull();

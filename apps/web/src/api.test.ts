@@ -39,4 +39,22 @@ describe("API client", () => {
 
     await expect(api.projects()).rejects.toThrow("候选任务不存在");
   });
+
+  it("records project language in schedule approval decisions", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.approve("plan-1");
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(request.body as string)).toEqual({
+      approved: true,
+      comment: "项目排程审批通过",
+    });
+  });
 });
