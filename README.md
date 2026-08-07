@@ -201,7 +201,7 @@ docker compose up --build worker api web
 ## 演示闭环
 
 1. 打开“项目中心”，进入示例项目（没有项目时先创建）。
-2. 在已选项目的“纵向闭环”上传 [示例需求材料](examples/sample-requirements.md)。
+2. 在已选项目的“项目执行”上传 [示例需求材料](examples/sample-requirements.md)。
 3. 对照每个候选的行号与原文片段，确认或拒绝。
 4. 选择一个正式任务，检查人员排名、能力匹配与缺口。
 5. 生成排程草案，检查每天的人员、任务与工时。

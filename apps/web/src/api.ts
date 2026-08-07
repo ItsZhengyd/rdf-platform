@@ -266,7 +266,7 @@ export const api = {
     request<SchedulePlan>(`/api/schedule-plans/${planId}/decisions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ approved: true, comment: "纵向闭环演示审批通过" }),
+      body: JSON.stringify({ approved: true, comment: "项目排程审批通过" }),
     }),
   apply: (planId: string) =>
     request<SchedulePlan>(`/api/schedule-plans/${planId}/apply`, { method: "POST" }),

@@ -71,19 +71,6 @@ button { color: inherit; }
 .notice { position: sticky; top: 12px; z-index: 4; margin: -12px 0 18px; min-height: 43px; padding: 10px 12px; display: flex; align-items: center; gap: 9px; color: #38533f; background: #eef5dc; border: 1px solid #d5e3ad; border-radius: 11px; box-shadow: 0 8px 22px rgba(34,72,47,.08); font-size: 12px; }
 .notice button { margin-left: auto; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: #72806f; }
 
-.hero-card { min-height: 190px; padding: 28px 30px; border-radius: 18px; color: #edf3ee; background: linear-gradient(120deg, #1d3428, #12221a); display: flex; align-items: center; justify-content: space-between; gap: 30px; overflow: hidden; position: relative; box-shadow: var(--shadow); }
-.hero-card::after { content: ""; position: absolute; right: -80px; bottom: -120px; width: 320px; height: 320px; border: 1px solid rgba(213,240,95,.16); border-radius: 50%; box-shadow: 0 0 0 40px rgba(213,240,95,.025), 0 0 0 80px rgba(213,240,95,.018); }
-.hero-card > div { position: relative; z-index: 1; }
-.hero-card .section-kicker { color: var(--acid); }
-.hero-card h2 { margin: 11px 0 10px; max-width: 720px; font-size: clamp(24px, 3vw, 34px); line-height: 1.18; letter-spacing: -.035em; }
-.hero-card p { max-width: 760px; color: #9fb0a7; line-height: 1.75; font-size: 13px; margin: 0; }
-.hero-metric { min-width: 165px; border-left: 1px solid rgba(255,255,255,.12); padding-left: 24px; }
-.hero-metric svg { color: var(--acid); }
-.hero-metric span { display: block; color: #8da096; font-size: 10px; margin: 8px 0 2px; }
-.hero-metric strong { font-size: 30px; }
-.progress-ring { margin-top: 11px; width: 110px; height: 4px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
-.progress-ring span { display: block; height: 100%; margin: 0; background: var(--acid); transition: width .4s ease; }
-
 .flow-stepper { margin: 18px 0; padding: 14px 18px; display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(251,250,245,.72); border: 1px solid var(--line); border-radius: 15px; }
 .flow-step { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; color: #8c9691; }
 .flow-step.done, .flow-step.current { color: var(--ink); }
@@ -358,8 +345,6 @@ label input:focus, label textarea:focus, label select:focus { border-color: #4d8
   .main-content { padding: 0 15px 88px; }
   .topbar { height: 76px; }
   .topbar-actions .live-indicator { display: none; }
-  .hero-card { display: block; }
-  .hero-metric { border-left: 0; border-top: 1px solid rgba(255,255,255,.12); margin-top: 20px; padding: 15px 0 0; }
   .flow-stepper { grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .step-arrow { display: none; }
   .metric-grid { grid-template-columns: repeat(2, 1fr); }

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import {
-  Activity,
   ArrowRight,
   Boxes,
   BrainCircuit,
@@ -265,7 +264,7 @@ function AppWorkspace() {
 function Sidebar({ tab, projectId, onChange }: { tab: Tab; projectId: string | null; onChange: (tab: Tab) => void }) {
   const items: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard }> = [
     { id: "projects", label: "项目中心", icon: Boxes },
-    { id: "workflow", label: "纵向闭环", icon: LayoutDashboard },
+    { id: "workflow", label: "项目执行", icon: LayoutDashboard },
     { id: "my-work", label: "我的工作", icon: CalendarDays },
     { id: "team", label: "团队与能力", icon: Users },
     { id: "governance", label: "本体治理", icon: Network },
@@ -355,25 +354,6 @@ function Workflow(props: {
 }) {
   return (
     <>
-      <section className="hero-card">
-        <div>
-          <span className="section-kicker">VERTICAL SLICE 01</span>
-          <h2>让每一个个人时间块，都能追溯到项目材料。</h2>
-          <p>
-            系统从原始材料识别候选任务，经人工确认后再做能力匹配与约束排程。
-            岗位不会限制谁能执行任务，审批责任则由项目上下文解析。
-          </p>
-        </div>
-        <div className="hero-metric">
-          <Activity size={20} />
-          <span>闭环成熟度</span>
-          <strong>{props.stage}/4</strong>
-          <div className="progress-ring">
-            <span style={{ width: `${props.stage * 25}%` }} />
-          </div>
-        </div>
-      </section>
-
       <section className="flow-stepper">
         {flowSteps.map((item, index) => (
           <div key={item.label} className={index < props.stage ? "flow-step done" : index === props.stage ? "flow-step current" : "flow-step"}>
@@ -689,7 +669,7 @@ function MyWork({ blocks, loading }: { blocks: SchedulePlan["blocks"]; loading: 
         {loading ? (
           <Loading label="正在读取个人时间块…" />
         ) : blocks.length === 0 ? (
-          <EmptyState icon={CalendarDays} title="暂无正式时间块" text="完成纵向闭环并应用计划后，个人承诺会出现在这里。" />
+          <EmptyState icon={CalendarDays} title="暂无正式时间块" text="应用项目计划后，个人承诺会出现在这里。" />
         ) : (
           <div className="work-list">
             {blocks.map((block) => (
@@ -734,7 +714,7 @@ function compactUri(uri: string) {
 }
 
 function pageTitle(tab: Tab) {
-  return { projects: "项目中心", workflow: "纵向闭环工作台", "my-work": "我的工作", team: "团队与能力", governance: "本体治理" }[tab];
+  return { projects: "项目中心", workflow: "项目执行", "my-work": "我的工作", team: "团队与能力", governance: "本体治理" }[tab];
 }
 
 export default App;
