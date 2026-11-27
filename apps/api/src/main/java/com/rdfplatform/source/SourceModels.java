@@ -20,7 +20,8 @@ public final class SourceModels {
             String sha256,
             String status,
             String errorMessage,
-            Instant createdAt
+            Instant createdAt,
+            UUID uploadedBy
     ) {
     }
 

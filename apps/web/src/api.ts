@@ -22,6 +22,7 @@ export interface Artifact {
   filename: string;
   status: string;
   errorMessage?: string;
+  uploadedBy?: string;
 }
 
 export interface Candidate {
@@ -239,6 +240,14 @@ export const api = {
     const body = new FormData();
     body.append("file", file);
     return request<Artifact>(`/api/projects/${projectId}/artifacts`, { method: "POST", body });
+  },
+  replaceArtifact: (artifactId: string, file: File, forceRename = false) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<Artifact>(`/api/artifacts/${artifactId}/replace?forceRename=${forceRename ? "true" : "false"}`, {
+      method: "POST",
+      body,
+    });
   },
   extract: (artifactId: string) =>
     request<Artifact>(`/api/artifacts/${artifactId}/extract`, { method: "POST" }),

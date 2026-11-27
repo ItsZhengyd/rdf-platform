@@ -81,7 +81,8 @@ public class ArtifactService {
                             filename,
                             file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
                             sha256,
-                            path
+                            path,
+                            actorId
                     );
                     if (inserted.isEmpty()) {
                         return new PersistedArtifact(
@@ -113,6 +114,67 @@ public class ArtifactService {
             }
         } catch (IOException exception) {
             throw new PlatformException(500, "ARTIFACT_STORAGE_FAILED", "材料保存失败");
+        }
+    }
+
+    public Artifact replace(UUID artifactId, MultipartFile file, boolean forceRename, UUID actorId) {
+        Artifact existing = repository.find(artifactId);
+        projectAccess.requireActive(existing.projectId(), actorId);
+
+        if (file.isEmpty() || file.getOriginalFilename() == null) {
+            throw new PlatformException(400, "EMPTY_ARTIFACT", "请选择非空材料文件");
+        }
+        String filename = Path.of(file.getOriginalFilename()).getFileName().toString();
+        if (!isSupported(filename)) {
+            throw new PlatformException(400, "UNSUPPORTED_ARTIFACT", "首期仅支持 PDF、DOCX、Markdown 和 TXT");
+        }
+        if (!forceRename && !filename.equals(existing.filename())) {
+            throw new PlatformException(
+                    409,
+                    "ARTIFACT_FILENAME_MISMATCH",
+                    "文件名与现有材料不一致，是否确认继续上传并修改文件名？"
+            );
+        }
+        try {
+            byte[] content = file.getBytes();
+            Path path = repository.storagePath(artifactId);
+            byte[] backupContent = null;
+            if (Files.exists(path)) {
+                backupContent = Files.readAllBytes(path);
+            }
+
+            Files.createDirectories(path.getParent());
+            Files.write(path, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+
+            try {
+                return transactions.execute(status -> {
+                    Artifact artifact = repository.overwrite(
+                            artifactId,
+                            filename,
+                            file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
+                            sha256(content),
+                            actorId
+                    );
+                    audit.append(artifact.uri(), "ARTIFACT_REPLACED", actorId, Map.of("filename", filename));
+                    outbox.append(
+                            artifact.uri(),
+                            System.currentTimeMillis(),
+                            "ARTIFACT_REPLACED",
+                            artifact.projectId(),
+                            Map.of("filename", filename, "forceRename", forceRename)
+                    );
+                    return artifact;
+                });
+            } catch (RuntimeException exception) {
+                if (backupContent == null) {
+                    Files.deleteIfExists(path);
+                } else {
+                    Files.write(path, backupContent, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.CREATE);
+                }
+                throw exception;
+            }
+        } catch (IOException exception) {
+            throw new PlatformException(500, "ARTIFACT_STORAGE_FAILED", "材料覆盖失败");
         }
     }
 

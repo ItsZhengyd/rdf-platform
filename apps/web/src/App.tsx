@@ -55,6 +55,10 @@ function AppWorkspace() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const project = projects.data?.find((item) => item.id === projectId);
   const people = useQuery({ queryKey: ["people"], queryFn: api.people });
+  const peopleById = useMemo(
+    () => new Map(people.data?.map((person) => [person.id, person.name]) ?? []),
+    [people.data],
+  );
   const canApproveWorkspace = people.data
     ?.find((person) => person.id === ACTOR_ID)
     ?.roleBindings.some((binding) => binding.role === "RESOURCE_APPROVER" && binding.scopeType === "WORKSPACE")
@@ -97,6 +101,23 @@ function AppWorkspace() {
       if (!project) throw new Error("示例项目尚未加载");
       setNotice("材料已保存，正在提取文本并识别候选任务…");
       const stored = await api.upload(project.id, file);
+      setArtifact(stored);
+      const extracted = await api.extract(stored.id);
+      return extracted;
+    },
+    onSuccess: async (result) => {
+      setArtifact(result);
+      setNotice("识别完成。请逐项核对原文证据，再决定确认或拒绝。");
+      await queryClient.invalidateQueries({ queryKey: ["candidates", result.id] });
+    },
+    onError: (error) => setNotice(error.message),
+  });
+
+  const replace = useMutation({
+    mutationFn: async ({ artifactId, file, forceRename }: { artifactId: string; file: File; forceRename: boolean }) => {
+      if (!project) throw new Error("示例项目尚未加载");
+      setNotice("材料已替换，正在提取文本并识别候选任务…");
+      const stored = await api.replaceArtifact(artifactId, file, forceRename);
       setArtifact(stored);
       const extracted = await api.extract(stored.id);
       return extracted;
@@ -175,6 +196,18 @@ function AppWorkspace() {
     [tasks.data],
   );
 
+  const handleUpload = (file: File, options?: { forceRename?: boolean }) => {
+    if (artifact) {
+      replace.mutate({
+        artifactId: artifact.id,
+        file,
+        forceRename: options?.forceRename ?? false,
+      });
+      return;
+    }
+    upload.mutate(file);
+  };
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -236,13 +269,14 @@ function AppWorkspace() {
             artifact={artifact}
             activeCandidates={activeCandidates}
             allCandidates={candidates.data ?? []}
-            uploadPending={upload.isPending}
-            onUpload={(file) => upload.mutate(file)}
+            uploadPending={upload.isPending || replace.isPending}
+            onUpload={(file, options) => handleUpload(file, options)}
             onConfirm={(id) => confirm.mutate(id)}
             onReject={(id) => reject.mutate(id)}
             actionPending={confirm.isPending || reject.isPending}
             tasks={tasks.data ?? []}
             selectedTaskId={selectedTaskId}
+            uploaderName={artifact?.uploadedBy ? (peopleById.get(artifact.uploadedBy) ?? "未知") : "未知"}
             onSelectTask={setSelectedTaskId}
             suggestions={suggestions.data ?? []}
             suggestionsPending={suggestions.isFetching}
@@ -324,7 +358,8 @@ function Workflow(props: {
   activeCandidates: Candidate[];
   allCandidates: Candidate[];
   uploadPending: boolean;
-  onUpload: (file: File) => void;
+  onUpload: (file: File, options?: { forceRename?: boolean }) => void;
+  uploaderName: string;
   onConfirm: (id: string) => void;
   onReject: (id: string) => void;
   actionPending: boolean;
@@ -352,6 +387,28 @@ function Workflow(props: {
   planActionPending: boolean;
   onPlanAction: (action: "submit" | "approve" | "apply") => void;
 }) {
+  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);
+  const clearPendingReplace = () => setPendingReplaceFile(null);
+
+  const triggerReplace = (file: File) => {
+    if (!props.artifact) {
+      return;
+    }
+    if (file.name !== props.artifact.filename) {
+      setPendingReplaceFile(file);
+      return;
+    }
+    props.onUpload(file);
+  };
+
+  const confirmReplace = (forceRename: boolean) => {
+    if (!pendingReplaceFile) {
+      return;
+    }
+    props.onUpload(pendingReplaceFile, { forceRename });
+    clearPendingReplace();
+  };
+
   return (
     <>
       <section className="flow-stepper">
@@ -390,8 +447,39 @@ function Workflow(props: {
               <div>
                 <strong>{props.artifact.filename}</strong>
                 <span>URI: {compactUri(props.artifact.uri)}</span>
+                <span className="artifact-uploader">上传人：{props.uploaderName}</span>
               </div>
-              <StatusBadge value={props.artifact.status} />
+              <div className="artifact-strip-actions">
+                <StatusBadge value={props.artifact.status} />
+                <label className="ghost-button">
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.md,.markdown,.txt"
+                    disabled={props.uploadPending}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) triggerReplace(file);
+                    }}
+                  />
+                  重新上传
+                </label>
+              </div>
+            </div>
+          )}
+
+          {pendingReplaceFile && props.artifact && (
+            <div className="upload-confirm-backdrop">
+              <div className="upload-confirm-dialog">
+                <h3>文件名与现有文件不同</h3>
+                <p>
+                  当前文件为“{props.artifact.filename}”，你选择上传的文件为“{pendingReplaceFile.name}”。
+                </p>
+                <div className="upload-confirm-actions">
+                  <button className="ghost-button" onClick={clearPendingReplace}>中止上传</button>
+                  <button className="primary-button" onClick={() => confirmReplace(true)}>继续上传并修改文件名</button>
+                </div>
+              </div>
             </div>
           )}
 

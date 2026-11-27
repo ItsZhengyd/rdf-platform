@@ -114,6 +114,43 @@ button { color: inherit; }
 .artifact-strip strong, .artifact-strip span { display: block; }
 .artifact-strip strong { font-size: 11px; }
 .artifact-strip span { color: #87918b; font-family: monospace; font-size: 8px; margin-top: 3px; }
+.artifact-uploader { margin-top: 6px; font-family: inherit; color: #4f6b61; }
+.artifact-strip-actions { display: flex; align-items: center; gap: 8px; }
+.upload-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(13, 29, 21, 0.34);
+  backdrop-filter: blur(2px);
+}
+.upload-confirm-dialog {
+  width: min(440px, calc(100% - 40px));
+  padding: 16px 18px 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid #d6dbd4;
+  box-shadow: 0 20px 60px rgba(13, 29, 21, 0.25);
+}
+.upload-confirm-dialog h3 {
+  margin: 0 0 8px;
+  color: #20332a;
+  font-size: 14px;
+}
+.upload-confirm-dialog p {
+  margin: 0;
+  color: #616d65;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.upload-confirm-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 9px;
+  justify-content: flex-end;
+}
 .candidate-list { display: flex; flex-direction: column; gap: 11px; }
 .candidate-card { padding: 15px; border: 1px solid #daddd5; border-radius: 12px; background: #fffefa; }
 .candidate-topline { display: flex; justify-content: space-between; color: #8a948e; font-size: 8px; text-transform: uppercase; letter-spacing: .08em; }

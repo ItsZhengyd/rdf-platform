@@ -35,6 +35,16 @@ public class ArtifactController {
         return service.upload(projectId, file, actors.resolve(headers));
     }
 
+    @PostMapping("/api/artifacts/{id}/replace")
+    public Artifact replace(
+            @PathVariable UUID id,
+            @RequestParam MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean forceRename,
+            @RequestHeader HttpHeaders headers
+    ) {
+        return service.replace(id, file, forceRename, actors.resolve(headers));
+    }
+
     @PostMapping("/api/artifacts/{id}/extract")
     public Artifact extract(@PathVariable UUID id, @RequestHeader HttpHeaders headers) {
         return service.extract(id, actors.resolve(headers));

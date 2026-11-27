@@ -9,8 +9,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,12 @@ public class ArtifactRepository {
     private static final TypeReference<List<WorkerClient.Requirement>> REQUIREMENTS =
             new TypeReference<>() {
             };
+    private static final String ARTIFACT_SELECT = """
+            select a.id, a.project_id, a.uri, a.filename, a.content_type, a.sha256,
+                   a.status, a.error_message, a.created_at, a.created_by
+            from artifacts a
+            where a.workspace_id = :workspaceId
+            """;
 
     private final JdbcClient jdbc;
     private final JsonSupport json;
@@ -36,16 +43,13 @@ public class ArtifactRepository {
     }
 
     public Optional<Artifact> findByHash(UUID projectId, String sha256) {
-        return jdbc.sql("""
-                select id, project_id, uri, filename, content_type, sha256, status,
-                       error_message, created_at
-                from artifacts
-                where workspace_id = :workspaceId and project_id = :projectId and sha256 = :sha256
+        return jdbc.sql(ARTIFACT_SELECT + """
+                and a.project_id = :projectId and a.sha256 = :sha256
                 """)
                 .param("workspaceId", properties.workspaceId())
                 .param("projectId", projectId)
                 .param("sha256", sha256)
-                .query(Artifact.class)
+                .query((resultSet, rowNum) -> mapArtifact(resultSet))
                 .optional();
     }
 
@@ -54,7 +58,8 @@ public class ArtifactRepository {
             String filename,
             String contentType,
             String sha256,
-            Path path
+            Path path,
+            UUID actorId
     ) {
         UUID id = UUID.randomUUID();
         String uri = ResourceUri.of(
@@ -65,15 +70,15 @@ public class ArtifactRepository {
         return jdbc.sql("""
                 insert into artifacts(
                     id, project_id, workspace_id, uri, filename, content_type,
-                    sha256, storage_path, status
+                    sha256, storage_path, status, created_by
                 )
                 values (
                     :id, :projectId, :workspaceId, :uri, :filename, :contentType,
-                    :sha256, :path, 'STORED'
+                    :sha256, :path, 'STORED', :actorId
                 )
                 on conflict (project_id, sha256) do nothing
                 returning id, project_id, uri, filename, content_type, sha256,
-                          status, error_message, created_at
+                          status, error_message, created_at, created_by
                 """)
                 .param("id", id)
                 .param("projectId", projectId)
@@ -83,21 +88,45 @@ public class ArtifactRepository {
                 .param("contentType", contentType)
                 .param("sha256", sha256)
                 .param("path", path.toString())
-                .query(Artifact.class)
+                .param("actorId", actorId)
+                .query((resultSet, rowNum) -> mapArtifact(resultSet))
                 .optional();
     }
 
     public Artifact find(UUID id) {
-        return jdbc.sql("""
-                select id, project_id, uri, filename, content_type, sha256, status,
-                       error_message, created_at
-                from artifacts where id = :id and workspace_id = :workspaceId
+        return jdbc.sql(ARTIFACT_SELECT + """
+                and a.id = :id
                 """)
                 .param("id", id)
                 .param("workspaceId", properties.workspaceId())
-                .query(Artifact.class)
+                .query((resultSet, rowNum) -> mapArtifact(resultSet))
                 .optional()
                 .orElseThrow(() -> new PlatformException(404, "ARTIFACT_NOT_FOUND", "材料不存在"));
+    }
+
+    public Artifact overwrite(UUID id, String filename, String contentType, String sha256, UUID actorId) {
+        return jdbc.sql("""
+                update artifacts
+                set filename = :filename,
+                    content_type = :contentType,
+                    sha256 = :sha256,
+                    status = 'STORED',
+                    error_message = null,
+                    created_by = :actorId,
+                    updated_at = now()
+                where id = :id and workspace_id = :workspaceId
+                returning id, project_id, uri, filename, content_type, sha256,
+                          status, error_message, created_at, created_by
+                """)
+                .param("id", id)
+                .param("filename", filename)
+                .param("contentType", contentType)
+                .param("sha256", sha256)
+                .param("actorId", actorId)
+                .param("workspaceId", properties.workspaceId())
+                .query((resultSet, rowNum) -> mapArtifact(resultSet))
+                .optional()
+                .orElseThrow(() -> new PlatformException(500, "ARTIFACT_OVERWRITE_FAILED", "材料更新失败"));
     }
 
     public Path storagePath(UUID id) {
@@ -310,6 +339,21 @@ public class ArtifactRepository {
         if (changed == 0) {
             throw new PlatformException(409, "CANDIDATE_STATE_CONFLICT", "候选任务已被处理");
         }
+    }
+
+    private Artifact mapArtifact(ResultSet resultSet) throws SQLException {
+        return new Artifact(
+                resultSet.getObject("id", UUID.class),
+                resultSet.getObject("project_id", UUID.class),
+                resultSet.getString("uri"),
+                resultSet.getString("filename"),
+                resultSet.getString("content_type"),
+                resultSet.getString("sha256"),
+                resultSet.getString("status"),
+                resultSet.getString("error_message"),
+                resultSet.getObject("created_at", OffsetDateTime.class).toInstant(),
+                resultSet.getObject("created_by", UUID.class)
+        );
     }
 
     public record UpdateCandidate(
